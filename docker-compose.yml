@@ -1,0 +1,44 @@
+# Brings up the query API against a standalone Chroma server.
+#
+# The API talks to Chroma over HTTP here rather than using the embedded store, which is the
+# arrangement that matters for deployment: the API becomes stateless, so it can be scaled or
+# restarted freely and several replicas share one index. The embedded store is the right
+# choice for development and tests and is what you get by leaving RAGQA_CHROMA_HOST unset.
+
+name: multisource-rag
+
+services:
+  chroma:
+    image: chromadb/chroma:0.5.23
+    volumes:
+      - chroma-data:/chroma/chroma
+    environment:
+      IS_PERSISTENT: "TRUE"
+      ANONYMIZED_TELEMETRY: "FALSE"
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "/bin/bash", "-c", "cat < /dev/null > /dev/tcp/localhost/8000"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  api:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      RAGQA_CHROMA_HOST: chroma
+      RAGQA_CHROMA_PORT: 8000
+      RAGQA_COLLECTION: documents
+      RAGQA_DATA_DIR: /app/data/sample
+      # Optional. Without it the API still answers, returning the retrieved passages and
+      # their citations rather than a synthesised answer.
+      RAGQA_OPENAI_API_KEY: ${RAGQA_OPENAI_API_KEY:-}
+    depends_on:
+      chroma:
+        condition: service_healthy
+
+volumes:
+  chroma-data:

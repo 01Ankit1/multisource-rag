@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      # The embedding model is ~130MB and is downloaded on first use. Caching it keeps the
+      # run to seconds instead of re-fetching on every push.
+      - name: Cache embedding model
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/fastembed
+          key: fastembed-bge-small-en-v1.5
+
+      - name: Install
+        run: pip install -e ".[dev]"
+
+      - name: Lint
+        run: ruff check src tests bench
+
+      - name: Test
+        # No API key is configured, and that is the point: the suite runs the full pipeline
+        # with no secrets because generation is optional by design.
+        run: pytest -q
+
+      - name: Build image
+        # Proves the Dockerfile still builds, which the test suite cannot tell you.
+        run: docker build -t multisource-rag:ci .

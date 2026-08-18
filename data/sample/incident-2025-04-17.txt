@@ -1,0 +1,26 @@
+Incident report: elevated checkout failures, 17 April 2025
+
+Summary
+Between 14:22 and 15:08 IST the checkout API returned HTTP 502 for approximately 8% of
+requests. Root cause was connection pool exhaustion in the payments gateway service after
+a downstream bank endpoint began responding slowly, holding connections open.
+
+Timeline
+14:22  First alert on checkout 5xx rate crossing 2%.
+14:26  On-call primary acknowledged; began investigating the payments gateway.
+14:39  Identified saturated Hikari pool; all 20 connections in use, queue depth climbing.
+14:47  Raised pool size to 40 as a mitigation and restarted two of six instances.
+15:08  Error rate returned to baseline.
+
+Contributing factors
+The connection timeout was configured at 30 seconds, far longer than the 400ms p99 latency
+budget for the endpoint. Slow responses therefore consumed pool capacity for two orders of
+magnitude longer than a healthy request would.
+
+There was no circuit breaker between the gateway and the bank endpoint, so degradation
+downstream translated directly into exhaustion upstream.
+
+Follow-up actions
+1. Reduce the downstream connection timeout to 2 seconds. Owner: platform team.
+2. Add a circuit breaker with a 50% failure threshold over a 10 second window.
+3. Alert on pool utilisation above 70%, ahead of exhaustion rather than after it.

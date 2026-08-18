@@ -1,0 +1,72 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "multisource-rag"
+version = "1.0.0"
+description = "Retrieval-augmented question answering over mixed document formats, with citations"
+requires-python = ">=3.10"
+dependencies = [
+    # LangChain supplies the Document schema, the token-aware splitters and the
+    # retrieval chain. Loaders are hand-written - see src/ragqa/loaders.py for why.
+    "langchain>=0.3.0,<0.4",
+    "langchain-core>=0.3.0,<0.4",
+    "langchain-community>=0.3.0,<0.4",
+    "langchain-text-splitters>=0.3.0,<0.4",
+    "langchain-chroma>=0.1.4",
+
+    "chromadb>=0.5.0",
+
+    # ONNX embeddings. Deliberately not sentence-transformers: that pulls PyTorch,
+    # which is ~2.5GB of wheels and turns a 400MB image into a 3GB one for a model
+    # that runs perfectly well on onnxruntime.
+    "fastembed>=0.4.0",
+
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "pydantic>=2.9.0",
+    "pydantic-settings>=2.6.0",
+    "typer>=0.15.0",
+
+    # Format readers. Each is small and single-purpose.
+    "pypdf>=5.0.0",
+    "python-docx>=1.1.0",
+]
+
+[project.optional-dependencies]
+# Answer generation. Without these the system still answers - it returns the
+# retrieved passages with citations - so the whole pipeline is usable and
+# testable with no API key. See docs/DECISIONS.md.
+llm = ["langchain-openai>=0.2.0"]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-cov>=6.0.0",
+    "httpx>=0.27.0",
+    "ruff>=0.8.0",
+]
+
+[project.scripts]
+ragqa = "ragqa.cli:app"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = ["slow: benchmarks and large-corpus tests, deselected by default"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = [
+    # Calling Depends() and typer.Argument() in a parameter default is not a mutable-default
+    # bug, it is the documented idiom for both frameworks - they inspect the default to build
+    # the dependency graph. Flagging it here would mean either suppressing it on every route
+    # or rewriting them into a shape neither framework supports.
+    "B008",
+]
